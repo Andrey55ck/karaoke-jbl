@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Karaokê JBL — Tela Principal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</head>
+<body class="bg-slate-950 text-white h-screen overflow-hidden flex flex-col select-none">
+
+  <!-- Tela inicial para liberar áudio e microfone -->
+  <div id="overlayInicio" class="fixed inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center">
+    <h1 class="text-5xl font-extrabold text-pink-500 mb-3">Karaokê JBL</h1>
+    <p class="text-slate-300 text-lg mb-6 max-w-lg">
+      Conecte o áudio na sua JBL e escolha se deseja ativar a pontuação por voz antes de começar.
+    </p>
+    <label class="flex items-center gap-3 bg-slate-900 border border-slate-700 px-5 py-3 rounded-2xl mb-8 cursor-pointer">
+      <input id="chkInicioPontuacao" type="checkbox" checked class="w-5 h-5 accent-pink-500">
+      <span class="text-base font-semibold">Ativar pontuação por voz (Afinação + Letra)</span>
+    </label>
+    <button onclick="iniciarSessao()" class="bg-pink-600 hover:bg-pink-500 text-white font-bold text-2xl px-10 py-5 rounded-2xl shadow-lg transition">
+      Iniciar Karaokê
+    </button>
+  </div>
+
+  <!-- Modal de Nota Final + Próxima Música -->
+  <div id="modalResultado" class="hidden fixed inset-0 z-40 bg-slate-950/92 flex items-center justify-center p-6">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl p-8 max-w-2xl w-full text-center shadow-2xl">
+      <!-- Bloco da Nota (só aparece se pontuação estava ativa) -->
+      <div id="blocoNotaFinal" class="hidden mb-6 pb-6 border-b border-slate-800">
+        <p class="text-emerald-400 uppercase tracking-widest font-bold text-xs mb-1">Performance Finalizada</p>
+        <p id="resCantor" class="text-xl font-bold text-white mb-3"></p>
+        <div class="text-7xl font-black text-pink-500 mb-3"><span id="resNota">0</span><span class="text-3xl text-slate-400">/100</span></div>
+        <div class="flex justify-center gap-6 text-sm text-slate-300">
+          <span>Afinação: <strong id="resPitch" class="text-sky-400">0</strong></span>
+          <span id="resLetraBox">Letra: <strong id="resLetra" class="text-emerald-400">0</strong></span>
+        </div>
+      </div>
+
+      <!-- Bloco da Próxima Música -->
+      <div id="blocoProxima">
+        <p class="text-pink-400 uppercase tracking-widest font-semibold text-xs mb-1">Próxima Música</p>
+        <h2 id="modalTitulo" class="text-2xl font-bold mb-1"></h2>
+        <p class="text-slate-300 text-lg mb-5">Cantor(a): <span id="modalConta" class="text-emerald-400 font-bold"></span></p>
+        <p class="text-xl font-semibold mb-5">Já é para começar?</p>
+        <div class="flex justify-center gap-4">
+          <button onclick="confirmarInicioProxima()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg px-8 py-4 rounded-xl transition">
+            Sim, começar agora
+          </button>
+          <button onclick="pularProximaDoModal()" class="bg-slate-700 hover:bg-slate-600 text-white font-semibold text-lg px-6 py-4 rounded-xl transition">
+            Pular esta
+          </button>
+        </div>
+      </div>
+
+      <!-- Botão se não houver próxima música -->
+      <div id="blocoSemProxima" class="hidden">
+        <button onclick="fecharModalResultado()" class="bg-pink-600 hover:bg-pink-500 text-white font-bold text-lg px-8 py-3.5 rounded-xl transition">
+          Fechar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal do Ranking -->
+  <div id="modalRanking" class="hidden fixed inset-0 z-40 bg-slate-950/90 flex items-center justify-center p-6">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-xl w-full max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-2xl font-extrabold text-pink-500">Ranking da Festa</h2>
+        <button onclick="fecharRanking()" class="bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-sm">Fechar</button>
+      </div>
+      <div id="listaRanking" class="flex-1 overflow-y-auto space-y-2 text-sm">Carregando...</div>
+    </div>
+  </div>
+
+  <!-- Barra superior -->
+  <header class="bg-slate-900 border-b border-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0 flex-1">
+      <span class="text-pink-500 font-extrabold text-xl shrink-0">KARAOKÊ</span>
+      <div id="infoAtual" class="truncate text-slate-300 text-base">Aguardando músicas na fila...</div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 shrink-0">
+      <!-- Indicador ao vivo de pontuação -->
+      <div id="badgeMic" class="hidden items-center gap-2 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl text-xs">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>Nota: <strong id="notaAoVivo" class="text-pink-400 text-sm">0</strong></span>
+        <span id="notaMusicalAoVivo" class="text-sky-400 font-bold">--</span>
+      </div>
+
+      <!-- Chave: Habilitar / Desabilitar Pontuação -->
+      <label class="flex items-center gap-2 cursor-pointer bg-slate-800 px-3 py-2 rounded-xl border border-slate-700 text-xs font-medium">
+        <input id="chkPontuacao" type="checkbox" checked onchange="alternarPontuacao(this.checked)" class="w-4 h-4 accent-emerald-500">
+        <span>Pontuação</span>
+      </label>
+
+      <!-- Chave: Músicas corridas -->
+      <label class="flex items-center gap-2 cursor-pointer bg-slate-800 px-3 py-2 rounded-xl border border-slate-700 text-xs font-medium">
+        <input id="chkModoCorrido" type="checkbox" onchange="alternarModoCorrido(this.checked)" class="w-4 h-4 accent-pink-500">
+        <span>Músicas corridas</span>
+      </label>
+
+      <button onclick="abrirRanking()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-3.5 py-2 rounded-xl text-xs transition">
+        Ranking
+      </button>
+      <button onclick="pularAtual()" class="bg-amber-600 hover:bg-amber-500 text-white font-semibold px-3.5 py-2 rounded-xl text-xs transition">
+        Pular
+      </button>
+    </div>
+  </header>
+
+  <!-- Conteúdo Principal -->
+  <main class="flex-1 flex overflow-hidden">
+    <section class="flex-1 bg-black relative flex items-center justify-center">
+      <div id="player" class="w-full h-full"></div>
+      <div id="avisoVazio" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950 text-center p-8">
+        <p class="text-3xl font-bold text-slate-200 mb-3">A fila está vazia</p>
+        <p class="text-slate-400 text-lg">Escaneie o QR Code ao lado pelo celular para escolher uma música.</p>
+      </div>
+    </section>
+
+    <aside class="w-72 md:w-80 bg-slate-900 border-l border-slate-800 flex flex-col shrink-0">
+      <div class="p-3.5 border-b border-slate-800">
+        <h3 class="font-bold text-slate-200 uppercase text-xs tracking-wider">Próximas na Fila (<span id="qtdFila">0</span>)</h3>
+      </div>
+      <div id="listaFila" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+      <div class="p-4 border-t border-slate-800 bg-slate-950/60 flex flex-col items-center text-center">
+        <p class="text-xs text-slate-400 mb-2 font-medium">Escaneie para escolher músicas:</p>
+        <img id="qrCode" class="bg-white p-2 rounded-xl w-32 h-32 mb-2" alt="QR Code Mobile">
+        <a id="linkMobile" href="#" target="_blank" class="text-xs text-pink-400 underline">Abrir tela das 5 contas</a>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    // COLE AQUI A URL DO SEU APP DA WEB DO APPS SCRIPT (termina em /exec)
+    // =========================================================================
+    const API_URL = "https://script.google.com/macros/s/AKfycbwHsz4p5MGdbmwC5KbpGFj_wxFqUSSl3-8jm53sDpidDv21mDUjNgauIyF0d2g_7YHvig/exec";
+
+    const MOBILE_URL = API_URL + "?view=mobile";
+    document.getElementById('qrCode').src =
+      'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=' + encodeURIComponent(MOBILE_URL);
+    document.getElementById('linkMobile').href = MOBILE_URL;
+
+    const NOTAS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+    let player = null;
+    let playerPronto = false;
+    let sessaoIniciada = false;
+    let musicaAtual = null;
+    let proximaAguardando = null;
+    let filaPendente = [];
+    let modoCorrido = false;
+    let pontuacaoAtiva = true;
+
+    // Estado da análise de voz
+    let analisando = false;
+    let audioCtx = null, analyser = null, micStream = null, rafId = null, recognition = null;
+    let amostrasPitch = 0, somaPrecisaoPitch = 0;
+    let palavrasLetra = [];
+
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('player', {
+        width: '100%',
+        height: '100%',
+        playerVars: { autoplay: 1, rel: 0, modestbranding: 1 },
+        events: {
+          onReady: () => { playerPronto = true; },
+          onStateChange: (e) => { if (e.data === 0 && musicaAtual) encerrarMusicaAtual('CONCLUIDA'); },
+          onError: () => { if (musicaAtual) encerrarMusicaAtual('PULADA'); }
+        }
+      });
+    }
+
+    function iniciarSessao() {
+      pontuacaoAtiva = document.getElementById('chkInicioPontuacao').checked;
+      document.getElementById('chkPontuacao').checked = pontuacaoAtiva;
+      sessaoIniciada = true;
+      document.getElementById('overlayInicio').classList.add('hidden');
+      sincronizarEstado();
+      setInterval(sincronizarEstado, 5000);
+    }
+
+    async function apiGet(acao) {
+      const res = await fetch(`${API_URL}?api=${acao}`);
+      return await res.json();
+    }
+
+    async function apiPost(payload) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    async function sincronizarEstado() {
+      if (!sessaoIniciada) return;
+      try {
+        const estado = await apiGet('estado');
+        modoCorrido = estado.modoCorrido;
+        document.getElementById('chkModoCorrido').checked = modoCorrido;
+        filaPendente = estado.pendentes || [];
+        renderizarFila();
+
+        if (!musicaAtual && !proximaAguardando && document.getElementById('modalResultado').classList.contains('hidden')) {
+          if (estado.tocando) tocarItem(estado.tocando, false);
+          else if (filaPendente.length > 0) tocarItem(filaPendente[0], true);
+          else mostrarTelaVazia();
+        }
+      } catch (err) {
+        console.error('Erro ao sincronizar:', err);
+      }
+    }
+
+    async function tocarItem(item, atualizarPlanilha) {
+      musicaAtual = item;
+      document.getElementById('avisoVazio').classList.add('hidden');
+      document.getElementById('infoAtual').innerHTML =
+        `<span class="text-emerald-400 font-bold">${escapeHtml(item.conta)}</span> está cantando: <span class="text-white font-semibold">${escapeHtml(item.titulo)}</span>`;
+
+      if (playerPronto && player) player.loadVideoById(item.videoId);
+
+      if (pontuacaoAtiva) {
+        iniciarAnaliseVoz(item.titulo);
+      }
+
+      if (atualizarPlanilha) {
+        const estado = await apiPost({ acao: 'atualizarStatus', idItem: item.idItem, novoStatus: 'TOCANDO' });
+        filaPendente = estado.pendentes || [];
+        renderizarFila();
+      }
+    }
+
+    async function encerrarMusicaAtual(statusFinal) {
+      const itemEncerrado = musicaAtual;
+      musicaAtual = null;
+
+      let placar = null;
+      if (analisando) {
+        placar = pararAnaliseVoz();
+        if (statusFinal === 'CONCLUIDA' && placar.notaFinal > 0) {
+          apiPost({
+            acao: 'salvarPontuacao',
+            conta: itemEncerrado.conta,
+            musica: itemEncerrado.titulo,
+            pitch: placar.pitch,
+            letra: placar.letra,
+            notaFinal: placar.notaFinal
+          });
+        }
+      }
+
+      const estado = await apiPost({ acao: 'atualizarStatus', idItem: itemEncerrado.idItem, novoStatus: statusFinal });
+      filaPendente = estado.pendentes || [];
+      modoCorrido = estado.modoCorrido;
+      document.getElementById('chkModoCorrido').checked = modoCorrido;
+      renderizarFila();
+
+      const temProxima = filaPendente.length > 0;
+
+      // Se modo corrido e pontuação desligada, vai direto para a próxima
+      if (modoCorrido && (!placar || statusFinal === 'PULADA')) {
+        if (temProxima) tocarItem(filaPendente[0], true);
+        else mostrarTelaVazia();
+        return;
+      }
+
+      // Exibe modal com a nota (se houve) e/ou pergunta da próxima música
+      abrirModalResultado(statusFinal === 'CONCLUIDA' ? { item: itemEncerrado, placar } : null, temProxima ? filaPendente[0] : null);
+
+      // Se modo corrido estiver ativo, mostra a nota por 6 segundos e já inicia a próxima
+      if (modoCorrido && temProxima) {
+        setTimeout(() => {
+          if (!document.getElementById('modalResultado').classList.contains('hidden')) {
+            confirmarInicioProxima();
+          }
+        }, 6000);
+      }
+    }
+
+    function abrirModalResultado(resultado, proxima) {
+      const blocoNota = document.getElementById('blocoNotaFinal');
+      if (resultado && resultado.placar) {
+        document.getElementById('resCantor').textContent = `${resultado.item.conta} — ${resultado.item.titulo}`;
+        document.getElementById('resNota').textContent = resultado.placar.notaFinal;
+        document.getElementById('resPitch').textContent = resultado.placar.pitch;
+        if (resultado.placar.temLetra) {
+          document.getElementById('resLetraBox').classList.remove('hidden');
+          document.getElementById('resLetra').textContent = resultado.placar.letra;
+        } else {
+          document.getElementById('resLetraBox').classList.add('hidden');
+        }
+        blocoNota.classList.remove('hidden');
+      } else {
+        blocoNota.classList.add('hidden');
+      }
+
+      if (proxima) {
+        proximaAguardando = proxima;
+        document.getElementById('modalTitulo').textContent = proxima.titulo;
+        document.getElementById('modalConta').textContent = proxima.conta;
+        document.getElementById('blocoProxima').classList.remove('hidden');
+        document.getElementById('blocoSemProxima').classList.add('hidden');
+      } else {
+        proximaAguardando = null;
+        document.getElementById('blocoProxima').classList.add('hidden');
+        document.getElementById('blocoSemProxima').classList.remove('hidden');
+      }
+
+      document.getElementById('modalResultado').classList.remove('hidden');
+    }
+
+    function confirmarInicioProxima() {
+      if (!proximaAguardando) return;
+      const item = proximaAguardando;
+      proximaAguardando = null;
+      document.getElementById('modalResultado').classList.add('hidden');
+      tocarItem(item, true);
+    }
+
+    async function pularProximaDoModal() {
+      if (!proximaAguardando) return;
+      const idPular = proximaAguardando.idItem;
+      proximaAguardando = null;
+      const estado = await apiPost({ acao: 'atualizarStatus', idItem: idPular, novoStatus: 'PULADA' });
+      filaPendente = estado.pendentes || [];
+      renderizarFila();
+      if (filaPendente.length > 0) {
+        abrirModalResultado(null, filaPendente[0]);
+      } else {
+        fecharModalResultado();
+      }
+    }
+
+    function fecharModalResultado() {
+      document.getElementById('modalResultado').classList.add('hidden');
+      if (!musicaAtual && filaPendente.length === 0) mostrarTelaVazia();
+    }
+
+    function pularAtual() {
+      if (!musicaAtual) return;
+      if (player && player.stopVideo) player.stopVideo();
+      encerrarMusicaAtual('PULADA');
+    }
+
+    function alternarModoCorrido(ativado) {
+      modoCorrido = ativado;
+      apiPost({ acao: 'setModoCorrido', ativado });
+    }
+
+    function alternarPontuacao(ativado) {
+      pontuacaoAtiva = ativado;
+      if (!ativado && analisando) pararAnaliseVoz();
+      else if (ativado && musicaAtual && !analisando) iniciarAnaliseVoz(musicaAtual.titulo);
+    }
+
+    // --- MOTOR DE PONTUAÇÃO (PITCH + WEB SPEECH + LRCLIB) ---
+
+    async function iniciarAnaliseVoz(tituloVideo) {
+      amostrasPitch = 0; somaPrecisaoPitch = 0; palavrasLetra = [];
+      document.getElementById('notaAoVivo').textContent = '0';
+      document.getElementById('badgeMic').classList.remove('hidden');
+      document.getElementById('badgeMic').classList.add('flex');
+
+      // 1. Busca letra na LRCLIB em segundo plano
+      buscarLetraLRCLIB(tituloVideo);
+
+      // 2. Microfone + Filtro de graves (120Hz - 900Hz)
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioCtx.createMediaStreamSource(micStream);
+
+        const filtro = audioCtx.createBiquadFilter();
+        filtro.type = 'bandpass';
+        filtro.frequency.value = 350;
+        filtro.Q.value = 0.7;
+
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+
+        source.connect(filtro);
+        filtro.connect(analyser);
+
+        analisando = true;
+        loopPitch();
+        iniciarWebSpeech();
+      } catch (err) {
+        console.warn('Microfone indisponível:', err);
+        document.getElementById('badgeMic').classList.add('hidden');
+      }
+    }
+
+    function pararAnaliseVoz() {
+      const placar = calcularPlacarAtual();
+      analisando = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (micStream) micStream.getTracks().forEach(t => t.stop());
+      if (audioCtx) audioCtx.close().catch(() => {});
+      if (recognition) { try { recognition.stop(); } catch (e) {} }
+      document.getElementById('badgeMic').classList.add('hidden');
+      document.getElementById('badgeMic').classList.remove('flex');
+      return placar;
+    }
+
+    async function buscarLetraLRCLIB(tituloVideo) {
+      const limpo = tituloVideo
+        .replace(/\(.*?\)|\[.*?\]/g, '')
+        .replace(/karaok[eê]|playback|instrumental|oficial|official|video|lyrics|letra|hd|4k/gi, '')
+        .replace(/[-|–—]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!limpo) return;
+      try {
+        const res = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(limpo));
+        const dados = await res.json();
+        const item = (dados || []).find(d => d.plainLyrics || d.syncedLyrics);
+        if (!item) return;
+        const texto = item.plainLyrics || item.syncedLyrics.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]/g, '');
+        palavrasLetra = texto.split(/\s+/).map(w => ({ norm: normalizar(w), hit: false })).filter(w => w.norm.length >= 2);
+      } catch (e) {}
+    }
+
+    function loopPitch() {
+      if (!analisando) return;
+      const buf = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(buf);
+      const freq = detectarFrequencia(buf, audioCtx.sampleRate);
+
+      if (freq > 80 && freq < 1000) {
+        const midiFloat = 69 + 12 * Math.log2(freq / 440);
+        const midiRound = Math.round(midiFloat);
+        const cents = Math.abs(Math.round((midiFloat - midiRound) * 100));
+        const nomeNota = NOTAS[((midiRound % 12) + 12) % 12] + (Math.floor(midiRound / 12) - 1);
+        document.getElementById('notaMusicalAoVivo').textContent = nomeNota;
+
+        // Curva de videokê: até 15 cents de desvio = nota 100
+        const precisao = cents <= 15 ? 100 : Math.max(0, 100 - (cents - 15) * 2.2);
+        somaPrecisaoPitch += precisao;
+        amostrasPitch++;
+        document.getElementById('notaAoVivo').textContent = calcularPlacarAtual().notaFinal;
+      }
+      rafId = requestAnimationFrame(loopPitch);
+    }
+
+    function detectarFrequencia(buf, sampleRate) {
+      let rms = 0;
+      for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+      if (Math.sqrt(rms / buf.length) < 0.015) return -1;
+
+      const tam = buf.length;
+      const c = new Float32Array(tam);
+      for (let i = 0; i < tam; i++) {
+        let s = 0;
+        for (let j = 0; j < tam - i; j++) s += buf[j] * buf[j + i];
+        c[i] = s;
+      }
+      let d = 0;
+      while (d < tam - 1 && c[d] > c[d + 1]) d++;
+      let maxVal = -1, maxPos = -1;
+      for (let i = d; i < tam; i++) {
+        if (c[i] > maxVal) { maxVal = c[i]; maxPos = i; }
+      }
+      return maxPos > 0 ? sampleRate / maxPos : -1;
+    }
+
+    function iniciarWebSpeech() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return;
+      recognition = new SpeechRec();
+      recognition.lang = 'pt-BR';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.onresult = (event) => {
+        let texto = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) texto += event.results[i][0].transcript + ' ';
+        const faladas = texto.split(/\s+/).map(normalizar).filter(w => w.length >= 2);
+        faladas.forEach(p => {
+          const idx = palavrasLetra.findIndex(item => !item.hit && item.norm === p);
+          if (idx !== -1) palavrasLetra[idx].hit = true;
+        });
+        document.getElementById('notaAoVivo').textContent = calcularPlacarAtual().notaFinal;
+      };
+      recognition.onend = () => { if (analisando) { try { recognition.start(); } catch (e) {} } };
+      try { recognition.start(); } catch (e) {}
+    }
+
+    function calcularPlacarAtual() {
+      const pitch = amostrasPitch > 0 ? Math.round(somaPrecisaoPitch / amostrasPitch) : 0;
+      const temLetra = palavrasLetra.length > 10;
+      const acertos = palavrasLetra.filter(p => p.hit).length;
+      const letra = temLetra ? Math.min(100, Math.round((acertos / palavrasLetra.length) * 115)) : 0;
+      const notaFinal = temLetra ? Math.round(pitch * 0.45 + letra * 0.55) : pitch;
+      return { pitch, letra, notaFinal, temLetra };
+    }
+
+    // --- RANKING E UTILITÁRIOS ---
+
+    async function abrirRanking() {
+      document.getElementById('modalRanking').classList.remove('hidden');
+      const div = document.getElementById('listaRanking');
+      div.innerHTML = '<p class="text-slate-400 text-center py-6">Carregando ranking...</p>';
+      try {
+        const lista = await apiGet('ranking');
+        if (!lista.length) {
+          div.innerHTML = '<p class="text-slate-400 text-center py-6">Nenhuma pontuação registrada ainda.</p>';
+          return;
+        }
+        div.innerHTML = lista.map((r, i) => `
+          <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="font-bold text-white"><span class="text-pink-400">#${i + 1}</span> ${escapeHtml(r.conta)}</p>
+              <p class="text-xs text-slate-400 truncate">${escapeHtml(r.musica)}</p>
+            </div>
+            <div class="text-2xl font-black text-emerald-400 shrink-0">${r.notaFinal}</div>
+          </div>
+        `).join('');
+      } catch (e) {
+        div.innerHTML = '<p class="text-red-400 text-center py-6">Erro ao carregar ranking.</p>';
+      }
+    }
+
+    function fecharRanking() { document.getElementById('modalRanking').classList.add('hidden'); }
+
+    function mostrarTelaVazia() {
+      document.getElementById('avisoVazio').classList.remove('hidden');
+      document.getElementById('infoAtual').textContent = 'Aguardando músicas na fila...';
+    }
+
+    function renderizarFila() {
+      document.getElementById('qtdFila').textContent = filaPendente.length;
+      const el = document.getElementById('listaFila');
+      if (!filaPendente.length) {
+        el.innerHTML = '<p class="text-slate-500 text-sm text-center py-6">Nenhuma música aguardando.</p>';
+        return;
+      }
+      el.innerHTML = filaPendente.map((item, idx) => `
+        <div class="bg-slate-800/80 rounded-xl p-3 border border-slate-700/60">
+          <span class="font-bold text-xs text-pink-400">#${idx + 1} • ${escapeHtml(item.conta)}</span>
+          <p class="text-sm text-slate-200 line-clamp-2 mt-0.5">${escapeHtml(item.titulo)}</p>
+        </div>
+      `).join('');
+    }
+
+    function normalizar(str) {
+      return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+    }
+
+    function escapeHtml(txt) {
+      const d = document.createElement('div');
+      d.textContent = txt || '';
+      return d.innerHTML;
+    }
+  </script>
+</body>
+</html>
